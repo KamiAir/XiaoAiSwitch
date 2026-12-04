@@ -30,7 +30,17 @@ public final class FeatureHookDiscovery {
     }
 
     public static Map<String, String> find(int family, List<File> apks) throws IOException {
-        if (family != 7 && family != 8) return Map.of();
+        if (family == 7 || family == 8) return findFamily(family, apks);
+        // An unknown major version may still keep the protocol: try every bundled rule set.
+        // Each discovered feature is still gated by its own runtime probe.
+        var merged = new HashMap<String, String>();
+        for (int candidate : new int[]{8, 7}) {
+            for (var entry : findFamily(candidate, apks).entrySet()) merged.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        return Collections.unmodifiableMap(merged);
+    }
+
+    private static Map<String, String> findFamily(int family, List<File> apks) throws IOException {
         try (var resource = FeatureHookDiscovery.class.getResourceAsStream("hook-layout-" + family + ".tsv")) {
             if (resource == null) return Map.of();
             var rules = new ArrayList<Rule>();

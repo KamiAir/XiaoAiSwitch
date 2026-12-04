@@ -82,6 +82,10 @@ public class CompatibilityTest {
         check(current != null && current.phoneControl() && current.controlBackend() != null, "8.2 native control backend is missing");
         check(old.controlBackend() == null, "legacy control should keep its original backend");
         check(AssistantVersion.forCode(508002071) == null, "nearby build mislabeled as an exact match");
+        AssistantVersion latest = AssistantVersion.forCode(508002081);
+        check(latest != null && latest.phoneControl() && latest.controlBackend() != null,
+              "8.2.81 native control backend is missing");
+        check(AssistantVersion.forCode(508002080) == null, "nearby 8.2.80 build mislabeled as an exact match");
         ClassLoader loader = CompatibilityTest.class.getClassLoader();
         var compatible = AssistantVersion.resolve(508002071L, "8.2.71.0", loader,
                 Event.class, Instruction.class, Handler.class, Context.class);
@@ -107,6 +111,12 @@ public class CompatibilityTest {
                 Event.class, Instruction.class, Handler.class, Context.class);
         check(exact != null && exact.exact() && exact.supports(AssistantVersion.Feature.CONTROL),
                 "verified profile lost its native control support");
+        var exactLatest = AssistantVersion.resolve(508002081L, "8.2.81.10409", loader,
+                Event.class, Instruction.class, Handler.class, Context.class);
+        check(exactLatest != null && exactLatest.exact() && exactLatest.supports(AssistantVersion.Feature.CONTROL)
+                && exactLatest.supports(AssistantVersion.Feature.ATTACHMENTS)
+                && exactLatest.supports(AssistantVersion.Feature.MARKDOWN),
+                "8.2.81 exact profile lost its verified features");
         var renamed = new AssistantVersion.Engine(Exact.class.getName(), "post", "receive", "deliver", "y", "p31.g", "", "");
         var dynamic = AssistantVersion.resolveDiscovered("8.2.81.1", renamed, java.util.Map.of(), false, loader,
                 Event.class, Instruction.class, Handler.class, Context.class);
@@ -127,6 +137,15 @@ public class CompatibilityTest {
                 Event.class, Instruction.class, Handler.class, Context.class);
         check(relocatedFeatures != null && relocatedFeatures.features().equals(java.util.Set.of(
                 AssistantVersion.Feature.VOICE, AssistantVersion.Feature.THINKING)), "renamed feature groups were not independently checked");
+        var unknown = AssistantVersion.resolveDiscovered("9.0.1", renamed, java.util.Map.of(
+                "tts", RenamedVoice.class.getName(), "ttsCallback", VoiceCallback.class.getName(), "ttsSingleton", "u",
+                "dialogContext", RenamedThinking.class.getName()), false, loader,
+                Event.class, Instruction.class, Handler.class, Context.class);
+        check(unknown != null && unknown.discovered() && unknown.features().equals(java.util.Set.of(
+                AssistantVersion.Feature.VOICE, AssistantVersion.Feature.THINKING)), "an unknown major version ignored discovered features");
+        var bareUnknown = AssistantVersion.resolveDiscovered("9.0.1", renamed, java.util.Map.of(), false, loader,
+                Event.class, Instruction.class, Handler.class, Context.class);
+        check(bareUnknown != null && bareUnknown.features().isEmpty(), "an unknown major version enabled an unverified feature");
         check(AssistantVersion.resolve(508002071L, "9.0.1", loader,
                 Event.class, Instruction.class, Handler.class, Context.class) == null, "9.x was treated as 8.x");
         check(AssistantVersion.resolve(508002071L, "8.2.71", loader,

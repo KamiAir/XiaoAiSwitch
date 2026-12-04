@@ -67,9 +67,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
                     AssistantVersion.Compatibility compatibility = AssistantVersion.resolve(PackageInfoCompat.getLongVersionCode(host),
                             host.versionName, load.classLoader, event, instruction, Handler.class, Context.class);
                     if (compatibility == null || !compatibility.exact()) {
-                        int family = AssistantVersion.familyOf(host.versionName);
-                        if (family == 0) reportCompatibility(context, host, "小爱版本不在兼容范围，保留原厂链路", null);
-                        else discoverFeatures(context, host, load.classLoader, event, instruction, compatibility);
+                        discoverFeatures(context, host, load.classLoader, event, instruction, compatibility);
                         return;
                     }
                     EnumSet<Feature> features = new Runtime(context, load.classLoader, compatibility).install(event, instruction);

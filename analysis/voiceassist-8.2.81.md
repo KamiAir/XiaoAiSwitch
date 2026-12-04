@@ -1,0 +1,115 @@
+# 小爱 8.2.81.10409 适配
+
+静态样本：`com.miui.voiceassist`，versionName `8.2.81.10409`，versionCode `508002081`；APK
+SHA-256 `18eb93ec3b439aa9aa014fe7346207bd55d803a1d384fbb9242ed6c19f32c14f`。
+签名证书 SHA-256 `c9009d01ebf9f5d0302bc71b2fe9aa9a47a432bba17308a3111b75d7b2149025`，与模块内置
+小米证书一致；32 个 `classes*.dex`、152968 个类，单 dex 均小于 64 MiB。
+本文结论来自离线 DEX 解析与对 `AssistantVersion.matches` 条件的静态复核，**不是真机运行结果**。
+
+## 1. 观察
+
+### 1.1 对话引擎结构未变
+
+`DialogueHookDiscovery` 在本机样本上推断出的布局与 8.2.70 基线完全一致：
+
+```
+p31.o0 | D0 | H0 | b0 | y | p31.g
+```
+
+即引擎类、`post`/`receive`/`deliver`、`Handler` 字段与 session 均保留原名，`8.2.81`
+可以走「8.x 家族 + 运行时校验」路径；`FeatureHookDiscovery` 的旧规则也能重绑大部分功能。
+
+### 1.2 随 8.2.81 变化的符号
+
+| role | 8.2.70 基线 | 8.2.81 实际 |
+| --- | --- | --- |
+| tts / ttsSingleton | `p31.e1` / 字段 `a` | 同名，**类结构与字节码变化**（指纹失配） |
+| producer | `sj1.b` | `tj1.b` |
+| chainOwner | `dp1.d3` | `ep1.d3` |
+| chain | `ap1.k` | `bp1.k` |
+| gallery | `jf1.n1$b` | `kf1.n1$b` |
+| glide | `je1.a` | `ke1.a` |
+| markdownOperation | `zg1.jf` | `ah1.of` |
+| renderer | `wn1.d` | `xn1.d` |
+| streamedCard | `com.xiaomi.voiceassistant.instruction.card.stream.b` | 同名，指纹变化 |
+| memoryQuery | `x51.m0` | 同名，指纹变化 |
+| queryCard | `p31.y0` | 同名，指纹变化 |
+
+未变化（直接沿用基线名即可通过校验）：`dialogContext`=`engine.context.j0`、`ttsCallback`=`g21.a`、
+`prefs`=`baselibrary.utils.i1`、`cache`=`i1$f0`、`fullCard`=`card.k`、`duplex`=`a41.g`、
+`memoryBuilder`=`x51.m0$e`、`memoryOrigin`=`utils.p6`、`fullFactory`/`floatingFactory`=`i0`/`k0`、
+`galleryOpen`=`g`。
+
+### 1.3 旧规则下的降级
+
+8.2.81 上 `hook-layout-8.tsv` 的旧 25 条规则能命中 19 个 role；`streamedCard`、`chainOwner`、
+`memoryQuery`、`queryCard`、`tts`、`ttsSingleton` 6 项因类结构变化失配。对应影响：
+
+- `ATTACHMENTS`（识图/图片问答）关闭：`Images.discover` 需要 producer/prefs/chainOwner/chain/cache 齐全，
+  `chainOwner` 缺失导致整体回退到 8.2.70 名字（`dp1.d3` 已不存在）；
+- `MARKDOWN`（原生 Markdown 卡片补丁）关闭：`Markdown.discover` 需要 7 个 role 齐全，
+  `streamedCard` 缺失导致回退到 8.2.70 名字（`zg1.jf` 已不存在）；
+- 其余 `VOICE`、`DUPLEX`、`THINKING`、`DRAWING`、`NATIVE_MEMORY`、`QUERY_CARD` 仍能由发现的
+  新名字或基线回退通过运行时校验。
+
+### 1.4 手机控制
+
+`VerifiedControlPayload.identity` 在本样本上为
+`af710b5f5409689d86cb02bd89535327141d433481b6d67f3da0e13fa42572fd`，与已验收 8.2.70 的
+`ce7f20a7…` 不同，因此动态发现路径不会自动复用控制后端。8.2.81 的控制后端符号也有变化：
+
+| 角色 | 8.2.70 基线 | 8.2.81 实际 |
+| --- | --- | --- |
+| permissions | `com.xiaomi.voiceassistant.utils.o6` | 同名 |
+| scope | `ws1.b$f` | `xs1.b$f` |
+| callback | `u62.g` | `v62.g` |
+| tasks | `r21.e` | 同名 |
+| capture | `r21.t` | 同名 |
+| window | `com.xiaomi.voiceassistant.utils.ba` | `com.xiaomi.voiceassistant.utils.aa` |
+| input | `com.xiaomi.voiceassist.baselibrary.utils.h0` | 同名 |
+
+按 `NativePhoneAccess.available` 与 `PhoneControl` 的实际调用逐项静态复核，新符号的
+`hasAccessScreenContentPermission`/`hasAccessScreenControlPermission` 参数类型、`getBool`/
+`getCode` 返回类型、`accept(Object)` 回调接口、`getTopTaskOfDisplay`、`takeScreenshotAndExcludeSelf`、
+`insertFocusText`、`getWindowType`、`UiManager`/`FloatViewRootLayout` 形状均匹配
+（`scope.VisibleWindow` 静态字段、`PAG/uiagent_progressing.pag` 素材也存在）。因此把 8.2.81
+作为精确基线时使用表中的控制后端；手机控制仍需真机屏幕授权与输入投递验收。
+
+## 2. 修复
+
+1. `AssistantVersion` 增加 `V8_81` 精确基线（`forCode(508002081)`），使用 8.2.81 的功能符号与
+   上表的控制后端，`resolve` 优先使用 `forCode` 命中项并进入 exact 路径；原 `8.2.70` 基线不变。
+2. `core/src/main/resources/io/github/xiaoaiswitch/core/hook-layout-8.tsv` 追加由 8.2.81 样本生成的
+   6 条指纹（`tts`、`ttsSingleton`、`chainOwner`、`streamedCard`、`memoryQuery`、`queryCard`），
+   原有 25 条保留。同一 family 的多套规则按 shape/body 指纹区分，不同版本互不误判。
+3. 未识别的主版本不再直接放弃：`LocalHookDiscovery` 允许 family 未知时扫描，`FeatureHookDiscovery`
+   依次尝试 8/7 两套规则，`resolveDiscovered` 用「neutral」档案把每个功能限制为「符号发现 + 运行时
+   probe」才启用，控制保持原厂。8.2.70/8.2.81 的正常路径不变。
+
+离线复核结果：
+
+- `FeatureHookDiscovery.find(8, apk)`：25/25 role 全部命中，且名字与上表一致；
+- 以发现结果构造的映射逐项复核 `AssistantVersion.matches`：`VOICE`、`DUPLEX`、`THINKING`、
+  `ATTACHMENTS`、`DRAWING`、`MARKDOWN`、`NATIVE_MEMORY`、`QUERY_CARD` 全部通过；
+- 8.2.81 精确基线的控制后端按 §1.4 逐项通过 `NativePhoneAccess.available` 的静态等价检查；
+- `family=0` 规则回退在 8.2.81 上与 `find(8)` 结果一致（25/25），`find(7)` 无命中；
+- 8.2.70 的旧规则行未改动，旧版本走原有匹配路径。
+
+## 3. 真机待验证
+
+本记录未连接设备，以下仍需在 8.2.81 真机上逐项确认：识图（原图/缓存映射）、绘图预览、
+原生 Markdown 卡片、双工语音与全局记忆的实际交互，以及手机控制的屏幕内容/操控授权、
+输入投递与停止流程。控制后端虽通过静态形状检查，`NativePhoneAccess.available` 在失败时
+会回退原厂，不会带病接管；但真机验收仍是启用精确基线的前提。
+
+## 4. 关键结论
+
+8.2.81 不是「模块完全失效」，而是 8.2.70 → 8.2.81 的一次混淆重排：对话引擎、session、TTS 回调、
+prefs、卡片类、双工与记忆类大部分保留，图片链、Markdown 操作类与控制 scope/callback/window
+名字变化。补 6 条指纹 + 一条精确基线后，静态核验下 9 项功能全部可由本机发现或精确基线覆盖。
+
+## 5. 复现方式
+
+需要 8.2.81 与 8.2.70 两个样本 APK（不随仓库发布）：按 `FeatureRuleGenerator` 的 `symbols()` 填入
+8.2.81 实际符号，运行 `rulesFor` 生成规则；与现有 `hook-layout-8.tsv` 按 role 合并、去重后自检
+`find` 能唯一解析全部 role。规则只输出类结构/方法体指纹，不导出 APK 内容。

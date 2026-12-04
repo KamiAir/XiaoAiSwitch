@@ -39,9 +39,7 @@ final class LocalHookDiscovery {
             PackageInfo packageInfo = manager.getPackageInfo(PACKAGE, 0);
             long version = PackageInfoCompat.getLongVersionCode(packageInfo);
             int family = AssistantVersion.familyOf(packageInfo.versionName);
-            if (family == 0
-                    || (!includeBuiltin && AssistantVersion.forCode(version) != null)
-                    || !isXiaomi(manager)) return null;
+            if ((!includeBuiltin && AssistantVersion.forCode(version) != null) || !isXiaomi(manager)) return null;
             ApplicationInfo app = packageInfo.applicationInfo;
             if (app == null) return null;
             var paths = new ArrayList<File>();
@@ -49,7 +47,7 @@ final class LocalHookDiscovery {
             if (app.splitSourceDirs != null) {
                 Arrays.stream(app.splitSourceDirs).sorted().map(File::new).forEach(paths::add);
             }
-            String fingerprint = BuildConfig.VERSION_CODE + ":features-2:" + DialogueHookDiscovery.fingerprint(version, packageInfo.lastUpdateTime, paths);
+            String fingerprint = BuildConfig.VERSION_CODE + ":features-3:" + DialogueHookDiscovery.fingerprint(version, packageInfo.lastUpdateTime, paths);
             var prefs = context.getSharedPreferences("dialogue-layout", Context.MODE_PRIVATE);
             if (fingerprint.equals(prefs.getString("fingerprint", ""))) {
                 String cached = prefs.getString("layout", "");

@@ -105,9 +105,22 @@ record AssistantVersion(
                     "com.xiaomi.voiceassistant.utils.ba", "com.xiaomi.voiceassist.baselibrary.utils.h0"), "x51.m0", "p31.y0",
             "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6");
 
+    /** 8.2.81.10409 re-randomised several feature classes; the dialogue engine and session are unchanged. */
+    private static final AssistantVersion V8_81 = new AssistantVersion(
+            new Engine("p31.o0", "D0", "H0", "b0", "y", "p31.g", "p31.e1", "g21.a"),
+            new Images("tj1.b", "com.xiaomi.voiceassist.baselibrary.utils.i1", "kf1.n1$b", "ke1.a",
+                    "ep1.d3", "bp1.k", "com.xiaomi.voiceassist.baselibrary.utils.i1$f0", "g"),
+            new Markdown("ah1.of", "i0", "k0", "com.xiaomi.voiceassistant.card.k",
+                    "com.xiaomi.voiceassistant.instruction.card.stream.b", "xn1.d", "a"),
+            "com.xiaomi.voiceassist.engine.context.j0", "zm1.k", "a41.g", true,
+            new ControlBackend("com.xiaomi.voiceassistant.utils.o6", "xs1.b$f", "v62.g", "r21.e", "r21.t",
+                    "com.xiaomi.voiceassistant.utils.aa", "com.xiaomi.voiceassist.baselibrary.utils.h0"), "x51.m0", "p31.y0",
+            "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6");
+
     static AssistantVersion forCode(long versionCode) {
         if (versionCode == 507011020L) return V7;
         if (versionCode == 508002070L) return V8;
+        if (versionCode == 508002081L) return V8_81;
         return null;
     }
 
@@ -119,10 +132,11 @@ record AssistantVersion(
 
     static Compatibility resolve(long versionCode, String versionName, ClassLoader loader, Class<?> event,
                                  Class<?> instruction, Class<?> handler, Class<?> context) {
-        AssistantVersion candidate = family(versionName);
+        AssistantVersion exact = forCode(versionCode);
+        AssistantVersion candidate = exact != null ? exact : family(versionName);
         if (candidate == null || !matchesDialogue(candidate.engine, loader, event, instruction, handler)) return null;
 
-        return candidate.verify(candidate == forCode(versionCode), false, false, loader, instruction, context);
+        return candidate.verify(exact != null, false, false, loader, instruction, context);
     }
 
     private Compatibility verify(boolean exact, boolean discovered, boolean reviewedControl, ClassLoader loader,
@@ -144,7 +158,9 @@ record AssistantVersion(
                                            boolean reviewedControl, ClassLoader loader, Class<?> event, Class<?> instruction,
                                            Class<?> handler, Class<?> context) {
         AssistantVersion candidate = family(versionName);
-        if (candidate == null || !matchesDialogue(engine, loader, event, instruction, handler)) return null;
+        // An unknown major version may still share the protocol; only discovered, individually verified features unlock.
+        if (candidate == null) candidate = neutral(engine);
+        if (!matchesDialogue(engine, loader, event, instruction, handler)) return null;
         Engine voice = complete(symbols, "tts", "ttsCallback", "ttsSingleton")
                 ? engine.withVoice(symbols.get("tts"), symbols.get("ttsCallback"), symbols.get("ttsSingleton"))
                 : engine.withVoice(candidate.engine.tts, candidate.engine.ttsCallback, candidate.engine.ttsSingleton);
@@ -172,6 +188,13 @@ record AssistantVersion(
             case 8 -> V8;
             default -> null;
         };
+    }
+
+    /** A family-less profile: every mapping must come from discovery and pass its own runtime probe. */
+    private static AssistantVersion neutral(Engine engine) {
+        return new AssistantVersion(engine.withVoice("", "", ""),
+                new Images("", "", "", "", "", "", "", ""), new Markdown("", "", "", "", "", "", ""),
+                "", "", null, false, null, null, null, null, null, null);
     }
 
     private static boolean matchesDialogue(Engine engine, ClassLoader loader, Class<?> event, Class<?> instruction, Class<?> handler) {
