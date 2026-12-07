@@ -52,6 +52,20 @@ p31.o0 | D0 | H0 | b0 | y | p31.g
 - 其余 `VOICE`、`DUPLEX`、`THINKING`、`DRAWING`、`NATIVE_MEMORY`、`QUERY_CARD` 仍能由发现的
   新名字或基线回退通过运行时校验。
 
+### 1.5 图片附件调用点复核
+
+`Images` 映射实际用于 `ImageBridge.install` 的成员与 8.2.81 调用点已核对：
+
+| 成员 | 8.2.81 实际 | 调用点 |
+| --- | --- | --- |
+| `producer.saveImageLocalPath(String,String)` | `tj1.b` | `tj1.b$c.onSuccess`、`tj1.b$e.onSuccess`、`tj1.b.b(...)`、`AiImg2ImgActivity$j/m/q/u.onSuccess` |
+| `chainOwner.setMultiModalChain(chain)` | `ep1.d3` | `ep1.d3$g.onProcessChainFinish`、`ep1.d3$g.onProcessFinish` |
+| `prefs.getString(String,String)` | `baselibrary.utils.i1` | 原图路径读取 |
+| `cache.getImageCacheIndex(String)` | `i1$f0` | 普通图片附件缓存索引 |
+
+即普通图片问答与拍照两条上传链路的成功回调都经过这两个 hook 点，`V8_81` 精确基线下
+`ATTACHMENTS` 的安装条件与运行时取证路径完整。
+
 ### 1.4 手机控制
 
 `VerifiedControlPayload.identity` 在本样本上为

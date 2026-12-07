@@ -41,7 +41,7 @@
 | 构建工具链 | JDK 17 · Gradle 8.13 · AGP 8.13.2 · Kotlin 2.3.20 · Miuix 0.8.7 |
 | 默认分支 | `dev` |
 
-7.x / 8.x 默认选择对应系列的兼容模式。未命中内置版本时，模块会在本机读取小爱主 APK 和分包，查找文本入口，并分别识别语音、双工语音、思考模式、图片附件、绘图、Markdown 与原厂记忆入口。只有唯一候选且通过运行时校验的功能才启用，结果按安装版本与 DEX 指纹缓存。APK 不会导出或上传。对于采用与已验收 8.x 基线相同代码和资源的签名包，手机控制可自动复用已验证后端，并在操作时继续检查系统与原厂授权；其他未匹配版本保留原厂处理。详见 [8.2 适配记录](analysis/voiceassist-8.2.md)。8.2.81.10409（`508002081`）按同样方法补入精确基线（含按新符号映射的手机控制后端，静态 DEX 核验，未真机验收），其变化符号也并入 8.x 指纹规则；未识别的其他主版本同样进入本机发现，只启用通过逐项校验的功能，手机控制保留原厂。详见 [8.2.81 核验记录](analysis/voiceassist-8.2.81.md)。
+7.x / 8.x 默认选择对应系列的兼容模式。未命中内置版本时，模块会在本机读取小爱主 APK 和分包，查找文本入口，并分别识别语音、双工语音、思考模式、图片附件、绘图、Markdown 与原厂记忆入口。只有唯一候选且通过运行时校验的功能才启用，结果按安装版本与 DEX 指纹缓存。APK 不会导出或上传。对于采用与已验收 8.x 基线相同代码和资源的签名包，手机控制可自动复用已验证后端，并在操作时继续检查系统与原厂授权；其他未匹配版本保留原厂处理。详见 [8.2 适配记录](analysis/voiceassist-8.2.md)。8.2.81.10409（`508002081`）按同样方法补入精确基线（含按新符号映射的手机控制后端，静态 DEX 核验，未真机验收），其变化符号也并入 8.x 指纹规则；未识别的其他主版本同样进入本机发现，只启用通过逐项校验的功能，手机控制保留原厂。8.2.81 起「专家模式」使用独立的 MiClaw 引擎与云端 agent，不在当前接管范围内（始终使用原厂回答），详见专家模式记录。详见 [8.2.81 核验记录](analysis/voiceassist-8.2.81.md)。
 
 设置页支持 Android 14 及以上的预测性返回：在手势导航模式下侧滑可预览上一页，中途取消不改变页面，也不提交配置草稿。
 
@@ -85,6 +85,7 @@ adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 - [AI Provider 注册表](analysis/provider-registry.md) · [默认与思考模式](analysis/thinking-modes.md) · [Codex 订阅绘图](analysis/codex-images.md)
 - [新旧版识图适配](analysis/vision-native-pipeline.md)
 - [小爱 8.2.81 核验](analysis/voiceassist-8.2.81.md)
+- [专家模式（MiClaw）链路与接管边界](analysis/xiaoai-expert-mode.md)
 - [原厂系统工具链路](analysis/native-system-tools.md)
 - [原生流式卡片](analysis/native-streaming.md) · [原厂全局记忆](analysis/xiaoai-global-memory.md)
 - [小爱 AIVS 协议](https://developers.xiaoai.mi.com/documents/Home?type=%2Fapi%2Fdoc%2Frender_markdown%2FVoiceserviceAccess%2FDevice%2Fdevelop%2FProtocolDocument%2FEndpointOverview) · [LSPosed 模块作用域](https://github.com/LSPosed/LSPosed/wiki/Module-Scope)
