@@ -111,7 +111,7 @@ record AssistantVersion(
             new Images("tj1.b", "com.xiaomi.voiceassist.baselibrary.utils.i1", "kf1.n1$b", "ke1.a",
                     "ep1.d3", "bp1.k", "com.xiaomi.voiceassist.baselibrary.utils.i1$f0", "g"),
             new Markdown("ah1.of", "i0", "k0", "com.xiaomi.voiceassistant.card.k",
-                    "com.xiaomi.voiceassistant.instruction.card.stream.b", "xn1.d", "a"),
+                    "xn1.d", "com.xiaomi.voiceassistant.instruction.card.stream.b", "a"),
             "com.xiaomi.voiceassist.engine.context.j0", "zm1.k", "a41.g", true,
             new ControlBackend("com.xiaomi.voiceassistant.utils.o6", "xs1.b$f", "v62.g", "r21.e", "r21.t",
                     "com.xiaomi.voiceassistant.utils.aa", "com.xiaomi.voiceassist.baselibrary.utils.h0"), "x51.m0", "p31.y0",

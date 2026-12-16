@@ -19,8 +19,11 @@ import java.util.List;
 import java.util.Map;
 
 final class ImageBridge {
-    record Input(List<String> ids, boolean editing, boolean drawing) {}
-    static final Input NONE = new Input(Collections.emptyList(), false, false);
+    record Input(List<String> ids, boolean editing, boolean drawing, String screenUri) {}
+    static final Input NONE = new Input(Collections.emptyList(), false, false, null);
+    /** Screen-recognition screenshots are uploaded without a gallery cache entry. */
+    private static final String SCREEN_ID = "xiaoaiswitch-screen";
+    private static final String SCREEN_INFO = "com.xiaomi.voiceassistant.za";
 
     private final Context context;
     private final ClassLoader loader;
@@ -66,12 +69,13 @@ final class ImageBridge {
         remember((String) XposedHelpers.callMethod(media, "getFileId"), (String) XposedHelpers.callMethod(source, "getFilePath"));
     }
 
-    Input inspect(Object event) {
+    Input inspect(Object event, boolean screenRecognition) {
         String name = (String) XposedHelpers.callMethod(event, "getFullName");
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         boolean drawing = name.equals("MultiModal.ImageGeneration");
         boolean understanding = name.equals("MultiModal.ImageUnderstand");
         boolean editing = false;
+        String screenUri = screenRecognition ? screenRecognitionUri() : null;
         if (drawing || understanding) {
             Object images = XposedHelpers.callMethod(XposedHelpers.callMethod(event, "getPayload"), "getImageIds");
             // ImageUnderstand.image_ids is required; ImageGeneration.image_ids is optional.
@@ -79,7 +83,7 @@ final class ImageBridge {
             if (values instanceof List<?> list) for (Object id : list) {
                 if (id instanceof String text && !text.isEmpty()) ids.add(text);
             }
-            if (understanding) return ids.isEmpty() ? NONE : new Input(List.copyOf(ids), false, false);
+            if (understanding) return ids.isEmpty() ? NONE : new Input(List.copyOf(ids), false, false, screenUri);
             editing = drawing && !ids.isEmpty();
         }
         Object contexts = XposedHelpers.callMethod(event, "getContexts");
@@ -95,7 +99,25 @@ final class ImageBridge {
             editing |= kind.equals("EDIT_IMG");
             drawing |= kind.equals("EDIT_IMG") || kind.equals("CREATE_IMG");
         }
-        return ids.isEmpty() && !drawing ? NONE : new Input(List.copyOf(ids), editing, drawing);
+        if (ids.isEmpty() && screenUri != null) ids.add(SCREEN_ID);
+        return ids.isEmpty() && !drawing ? NONE : new Input(List.copyOf(ids), editing, drawing, screenUri);
+    }
+
+    /** Screen recognition stores the cropped screenshot Uri in its query-state holder before sending the request. */
+    private String screenRecognitionUri() {
+        try {
+            Class<?> holder = XposedHelpers.findClass(SCREEN_INFO, loader);
+            Object info = XposedHelpers.getStaticObjectField(holder, "c");
+            if (info == null) info = XposedHelpers.callMethod(XposedHelpers.getStaticObjectField(holder, "a"), "getTotalImageInfo");
+            if (info == null) return null;
+            Object content = XposedHelpers.callMethod(info, "getScreenContent");
+            if (content == null) return null;
+            String value = content.toString();
+            return value.startsWith("content://") || value.startsWith("file://") || value.startsWith("http") || value.startsWith("/")
+                    ? value : null;
+        } catch (Throwable error) {
+            return null;
+        }
     }
 
     String query(Object event) {
@@ -117,12 +139,18 @@ final class ImageBridge {
     List<ModelClient.Image> load(Input input, ModelClient.Cancellation cancellation) throws Exception {
         List<ModelClient.Image> result = new ArrayList<>();
         for (String id : input.ids()) {
-            String path = paths.get(id);
-            if (path == null || path.isEmpty()) path = (String) XposedHelpers.callStaticMethod(
-                    XposedHelpers.findClass(mapping.preferences(), loader), "getString", id, "");
-            // Ordinary attachments use image_cache_index, not the drawing module's default MMKV.
-            if (path == null || path.isEmpty()) path = (String) XposedHelpers.callStaticMethod(XposedHelpers.findClass(
-                    mapping.cacheIndex(), loader), "getImageCacheIndex", id);
+            String path;
+            if (SCREEN_ID.equals(id)) {
+                path = input.screenUri();
+            } else {
+                path = paths.get(id);
+                if ((path == null || path.isEmpty()) && input.screenUri() != null) path = input.screenUri();
+                if (path == null || path.isEmpty()) path = (String) XposedHelpers.callStaticMethod(
+                        XposedHelpers.findClass(mapping.preferences(), loader), "getString", id, "");
+                // Ordinary attachments use image_cache_index, not the drawing module's default MMKV.
+                if (path == null || path.isEmpty()) path = (String) XposedHelpers.callStaticMethod(XposedHelpers.findClass(
+                        mapping.cacheIndex(), loader), "getImageCacheIndex", id);
+            }
             if (path == null || path.isEmpty()) throw new IllegalStateException("未找到原图，请重新选择图片");
             result.add(loadSource(path, cancellation));
         }

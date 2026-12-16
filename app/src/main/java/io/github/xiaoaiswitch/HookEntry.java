@@ -354,11 +354,17 @@ public final class HookEntry implements IXposedHookLoadPackage {
                 keepNative(dialog, "截图收藏请求已交给原厂小爱");
                 return;
             }
-            ImageBridge.Input input = images.inspect(event);
+            String origin = queryOrigin(event);
+            boolean screenRecognition = origin != null && origin.contains("screen_recognition");
+            ImageBridge.Input input = images.inspect(event, screenRecognition);
             if (!input.ids().isEmpty() && !features.contains(Feature.ATTACHMENTS)) return;
             boolean visionEnabled = profile(config, "vision").enabled();
             if (nativeVision && !visionEnabled) {
                 report(context, "保留原厂：未启用自定义识图模型");
+                return;
+            }
+            if (screenRecognition && (!visionEnabled || input.ids().isEmpty())) {
+                report(context, "保留原厂：识屏解答未启用识图模型或未取得屏幕截图");
                 return;
             }
             boolean nativeDrawing = !nativeVision && input.drawing();
@@ -424,6 +430,30 @@ public final class HookEntry implements IXposedHookLoadPackage {
             }
             start(param.thisObject, config, profile, selection.route(), dialog, selection.text(), question, input, selection.route().equals("voice"));
             param.setResult(true);
+        }
+
+        private String queryOrigin(Object event) {
+            if (adapter.nativeOrigin() != null) {
+                try {
+                    Object value = XposedHelpers.callStaticMethod(XposedHelpers.findClass(adapter.nativeOrigin(), loader), "getLastQueryOrigin");
+                    if (value instanceof String text && !text.isEmpty()) return text;
+                } catch (Throwable error) {
+                    // Fall through to the event context below.
+                }
+            }
+            try {
+                Object contexts = XposedHelpers.callMethod(event, "getContexts");
+                if (!(contexts instanceof List<?> list)) return null;
+                for (Object item : list) {
+                    if (!"General.RequestState".equals(XposedHelpers.callMethod(item, "getFullName"))) continue;
+                    Object payload = XposedHelpers.callMethod(item, "getPayload");
+                    Object origin = XposedHelpers.callMethod(payload, "getOrigin");
+                    return origin instanceof String text ? text : null;
+                }
+            } catch (Throwable error) {
+                // A missing origin only means screen recognition stays on the native path.
+            }
+            return null;
         }
 
         private boolean isThinking(Object event) {

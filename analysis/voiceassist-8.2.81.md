@@ -127,3 +127,28 @@ prefs、卡片类、双工与记忆类大部分保留，图片链、Markdown 操
 需要 8.2.81 与 8.2.70 两个样本 APK（不随仓库发布）：按 `FeatureRuleGenerator` 的 `symbols()` 填入
 8.2.81 实际符号，运行 `rulesFor` 生成规则；与现有 `hook-layout-8.tsv` 按 role 合并、去重后自检
 `find` 能唯一解析全部 role。规则只输出类结构/方法体指纹，不导出 APK 内容。
+
+## 6. 8.2.81 补充：Markdown 映射、识屏截图与“翻译屏幕”
+
+- **Markdown 映射顺序**：`V8_81` 的 `Markdown` 记录把 `renderer` 与 `streamedCard` 顺序写反，导致
+  `ReplyMarkdown.install` 在 `xn1.d` 上找不到 `bindView` 而抛错，`MARKDOWN` 被 `installOptional`
+  摘除（Hook 状态显示“保留原厂：Markdown”）。0.10.18 已按
+  `operation / fullCardFactory / floatingCardFactory / fullCard / renderer / streamedCard / rendererSingleton`
+  的字段顺序修正为 `ah1.of / i0 / k0 / card.k / xn1.d / stream.b / a`。
+- **识屏“解答题目”**：`ImageNlpAction.execute` → `vr1.e0.takePictureAndSend` → `vr1.e0.q` →
+  `x51.m0.startQuery`；queryOrigin 为 `com.miui.voiceassist.query&&screen_recognition`，路由
+  `FORCE_MAIN`，事件 `MultiModalState.image_info` 只带 fileId。裁剪后的截图 Uri 保存在
+  `com.xiaomi.voiceassistant.za` 的 screenInfo（静态字段 `c`，`zq1.f.getScreenContent()`），
+  不走普通附件的 `saveImageLocalPath` / `image_cache_index` 映射，所以旧 `ImageBridge` 找不到原图。
+  0.10.18 在 `outbound` 检测 `screen_recognition` origin（`utils.p6.getLastQueryOrigin` 或事件
+  `General.RequestState.origin`），从 `za.screenInfo` 取 Uri 作为识图输入；未启用识图模型或取不到
+  截图时保留原厂链路。
+- **识屏“翻译屏幕”**：`ImageTranslateAction.execute` → `vr1.e0.launchTranslateFromRecognition` →
+  `vr1.v.launchTranslateFromRecognition` → `MultiModalBridge.startScreenTranslationActivity` →
+  小爱自家 `ScreenTranslationActivity`；请求事件是 `Application.ImageTranslation`（经主引擎
+  `p31.g.sendEvent`），响应 `Template.ImageTranslation` 由 `ah1.ud` 分发回
+  `ScreenTranslationActivity` / `ScreenTranslationService`。该路径没有调用
+  `com.xiaomi.aiasst.vision`；翻译应用只出现在选中文本“翻译”气泡
+  （`TextTranslateAction → utils.o8.startAiVisionTranslateText`）、翻译卡片退出时
+  `translation.l.startAiTranslateService` 以及桌面快捷方式更新（`x51.v0.updateShortcut`）。
+  “翻译屏幕”故障需真机日志进一步确认，暂未归因于模块。
