@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (must already exist)
+        required: true
+        default: v0.10.19
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          ASSET="XiaoAiSwitch-${TAG}.apk"
+          NOTES="release-notes/${TAG}.md"
+          git fetch --no-tags origin release-assets:refs/remotes/origin/release-assets
+          git show "refs/remotes/origin/release-assets:${ASSET}" > "/tmp/${ASSET}"
+          echo "Publishing ${TAG} with ${ASSET} ($(stat -c%s "/tmp/${ASSET}") bytes)"
+          if [ -f "$NOTES" ]; then
+            gh release create "$TAG" "/tmp/${ASSET}#${ASSET}" \
+              --title "小爱 Switch ${TAG}" --notes-file "$NOTES" --verify-tag
+          else
+            gh release create "$TAG" "/tmp/${ASSET}#${ASSET}" \
+              --title "小爱 Switch ${TAG}" --generate-notes --verify-tag
+          fi
