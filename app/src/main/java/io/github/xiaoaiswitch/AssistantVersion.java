@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 record AssistantVersion(
         Engine engine, Images images, Markdown markdown, String dialogContext, String thinkingState, String duplexState,
         boolean phoneControl, ControlBackend controlBackend, String nativeQuery, String queryCardPolicyOwner,
-        String duplexSingleton, String nativeBuilder, String nativeOrigin) {
+        String duplexSingleton, String nativeBuilder, String nativeOrigin, boolean screenHooks) {
     record Engine(String type, String post, String receive, String deliver, String handler,
                   String session, String tts, String ttsCallback, String ttsSingleton) {
         Engine(String type, String post, String receive, String deliver, String handler, String session, String tts, String ttsCallback) {
@@ -94,7 +94,7 @@ record AssistantVersion(
             new Engine("b30.o0", "u0", "y0", "W", "y", "b30.g", "b30.z0", "s10.b"),
             new Images("vf0.a", "m20.z0", "fc0.l1$b", "gb0.a"),
             new Markdown("sd0.od", "g0", "h0", "com.xiaomi.voiceassistant.card.i", "nj0.c"),
-            "com.xiaomi.voiceassist.engine.context.b", "ti0.h", null, true, null, null, null, "a", null, null);
+            "com.xiaomi.voiceassist.engine.context.b", "ti0.h", null, true, null, null, null, "a", null, null, false);
 
     private static final AssistantVersion V8 = new AssistantVersion(
             new Engine("p31.o0", "D0", "H0", "b0", "y", "p31.g", "p31.e1", "g21.a"),
@@ -103,7 +103,7 @@ record AssistantVersion(
             "com.xiaomi.voiceassist.engine.context.j0", "zm1.k", "a41.g", true,
             new ControlBackend("com.xiaomi.voiceassistant.utils.o6", "ws1.b$f", "u62.g", "r21.e", "r21.t",
                     "com.xiaomi.voiceassistant.utils.ba", "com.xiaomi.voiceassist.baselibrary.utils.h0"), "x51.m0", "p31.y0",
-            "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6");
+            "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6", false);
 
     /** 8.2.81.10409 re-randomised several feature classes; the dialogue engine and session are unchanged. */
     private static final AssistantVersion V8_81 = new AssistantVersion(
@@ -115,7 +115,7 @@ record AssistantVersion(
             "com.xiaomi.voiceassist.engine.context.j0", "zm1.k", "a41.g", true,
             new ControlBackend("com.xiaomi.voiceassistant.utils.o6", "xs1.b$f", "v62.g", "r21.e", "r21.t",
                     "com.xiaomi.voiceassistant.utils.aa", "com.xiaomi.voiceassist.baselibrary.utils.h0"), "x51.m0", "p31.y0",
-            "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6");
+            "a", "x51.m0$e", "com.xiaomi.voiceassistant.utils.p6", true);
 
     static AssistantVersion forCode(long versionCode) {
         if (versionCode == 507011020L) return V7;
@@ -174,7 +174,8 @@ record AssistantVersion(
                 symbols.getOrDefault("queryCard", candidate.queryCardPolicyOwner),
                 duplex ? symbols.get("duplexSingleton") : candidate.duplexSingleton,
                 memory ? symbols.get("memoryBuilder") : candidate.nativeBuilder,
-                memory ? symbols.get("memoryOrigin") : candidate.nativeOrigin).verify(false, true, control != null, loader, instruction, context);
+                memory ? symbols.get("memoryOrigin") : candidate.nativeOrigin, candidate.screenHooks())
+                .verify(false, true, control != null, loader, instruction, context);
     }
 
     private static boolean complete(Map<String, String> symbols, String... keys) {
@@ -194,7 +195,7 @@ record AssistantVersion(
     private static AssistantVersion neutral(Engine engine) {
         return new AssistantVersion(engine.withVoice("", "", ""),
                 new Images("", "", "", "", "", "", "", ""), new Markdown("", "", "", "", "", "", ""),
-                "", "", null, false, null, null, null, null, null, null);
+                "", "", null, false, null, null, null, null, null, null, false);
     }
 
     private static boolean matchesDialogue(Engine engine, ClassLoader loader, Class<?> event, Class<?> instruction, Class<?> handler) {

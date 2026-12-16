@@ -123,6 +123,13 @@ public final class HookEntry implements IXposedHookLoadPackage {
         }, "XiaoAiSwitch-HookDiscovery").start();
     }
 
+    static boolean isTranslateScreenText(String text) {
+        if (text == null) return false;
+        String value = text.replaceAll("\\s+", "");
+        return value.equals("翻译屏幕") || value.equals("Translatephoto") || value.equals("Translatescreen")
+                || value.equals("翻譯螢幕") || value.equals("翻译萤幕");
+    }
+
     static void report(Context context, String text) {
         report(context, text, null);
     }
@@ -222,6 +229,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
             installOptional(Feature.ATTACHMENTS, images::install);
             installOptional(Feature.DRAWING, () -> installGallery(instructionClass));
             installOptional(Feature.MARKDOWN, () -> ReplyMarkdown.install(loader, adapter.markdown()));
+            if (adapter.screenHooks()) installOptional("识屏翻译", () -> ScreenRecognition.install(loader, adapter));
             if (!discovered) installOptional("测试入口", () -> FixtureSupport.install(context, loader, adapter));
             ready = true;
             return features;
@@ -357,6 +365,10 @@ public final class HookEntry implements IXposedHookLoadPackage {
             String origin = queryOrigin(event);
             boolean screenRecognition = origin != null && origin.contains("screen_recognition");
             ImageBridge.Input input = images.inspect(event, screenRecognition);
+            if (screenRecognition && isTranslateScreenText(images.query(event))) {
+                report(context, "保留原厂：翻译屏幕由原厂处理");
+                return;
+            }
             if (!input.ids().isEmpty() && !features.contains(Feature.ATTACHMENTS)) return;
             boolean visionEnabled = profile(config, "vision").enabled();
             if (nativeVision && !visionEnabled) {

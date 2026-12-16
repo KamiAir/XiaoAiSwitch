@@ -152,3 +152,23 @@ prefs、卡片类、双工与记忆类大部分保留，图片链、Markdown 操
   （`TextTranslateAction → utils.o8.startAiVisionTranslateText`）、翻译卡片退出时
   `translation.l.startAiTranslateService` 以及桌面快捷方式更新（`x51.v0.updateShortcut`）。
   “翻译屏幕”故障需真机日志进一步确认，暂未归因于模块。
+
+## 7. 0.10.19：识屏“翻译”动作的分流
+
+真机日志（8.2.81）确认：识屏左下角“翻译屏幕”提示气泡走的是
+`ImageNlpAction(CONTENT_NLP, content=翻译屏幕)` → `vr1.e0.takePictureAndSend` → `x51.m0.startQuery`
+（origin=`com.miui.voiceassist.query&&screen_recognition`），原厂流程依赖云侧指令（`Launcher.LaunchApp`
+等）调用 `com.xiaomi.aiasst.vision` 的屏幕翻译。模块此前把它当普通识图请求截走，导致模型收到
+“翻译屏幕”文本/截图而翻译应用不启动。0.10.19 起按以下规则分流（仅 `V8_81` 精确基线）：
+
+| 气泡/动作 | 原厂实现 | 模块行为 |
+| --- | --- | --- |
+| 识屏“翻译屏幕”提示 | `ImageNlpAction(CONTENT_NLP, 翻译屏幕)` → 云侧 | **保留原厂**（`outbound` 检测 `screen_recognition` + 文本为翻译屏幕时直接放行） |
+| 识屏“解答题目”提示 | `ImageNlpAction(CONTENT_NLP, 解答题目)` | 自选识图模型 + 屏幕截图（`za.screenInfo`） |
+| 框选图片“翻译” | `ImageTranslateAction` → `vr1.e0.launchTranslateFromRecognition` → 小爱翻译页 | hook `launchTranslateFromRecognition`，改为 `takePictureAndSend(rect, CONTENT_NLP, "翻译这张图片中的文字")` → 识图模型 |
+| 选择文字“翻译” | `TextTranslateAction` → `utils.o8.startAiVisionTranslateText` → 翻译应用词典窗 | hook `startAiVisionTranslateText`，改为 `x51.m0.startQuery("翻译以下文字：…")` → 对话模型 |
+| 问小爱 / 复制 / 打开 / 记一下 | 原厂 | 不变（问小爱仍由现有 `Nlp.Request*` / 识屏截图链路接管） |
+
+两个“翻译”拦截点先读取模块配置（`content://io.github.xiaoaiswitch.config` 的 `config`）确认总开关与
+对应通道（文字→chat，图片→vision）已启用；未启用或配置读取失败时保留原厂路径。转换后的请求都通过
+`x51.m0.startQuery` 进入主引擎，由现有的 `outbound`/`inbound` 逻辑统一处理与回填。
