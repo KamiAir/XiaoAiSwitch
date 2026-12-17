@@ -26,6 +26,7 @@ import io.github.xiaoaiswitch.core.ChatProtocol;
 import io.github.xiaoaiswitch.core.Profile;
 import io.github.xiaoaiswitch.core.ModelClient;
 import io.github.xiaoaiswitch.core.ImageProtocol;
+import io.github.xiaoaiswitch.core.LatexText;
 import io.github.xiaoaiswitch.core.QueryRouter;
 import io.github.xiaoaiswitch.core.ControlLoop;
 import io.github.xiaoaiswitch.core.DialogueProtocol;
@@ -669,7 +670,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
                     if (route.equals("control")) {
                         String answer = control(config, profile, text, request, cancellation);
                         requireCurrent(request, config);
-                        deliver(engine, request, AivsProtocol.textResponse(dialog, text, answer), false, "");
+                        deliver(engine, request, AivsProtocol.textResponse(dialog, text, display(answer)), false, "");
                         report(context, "自定义手机控制已结束：" + profile.model());
                         return;
                     }
@@ -742,6 +743,8 @@ public final class HookEntry implements IXposedHookLoadPackage {
             private final String dialog;
             private final String query;
             private final ModelClient.Cancellation cancellation;
+            private final boolean latex;
+            private final LatexText.Stream normalizer = new LatexText.Stream();
             private boolean started;
             private boolean partHasText;
 
@@ -751,6 +754,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
                 this.dialog = dialog;
                 this.query = query;
                 this.cancellation = cancellation;
+                this.latex = features.contains(Feature.MARKDOWN);
             }
 
             void beginPart() { partHasText = false; }
@@ -761,20 +765,28 @@ public final class HookEntry implements IXposedHookLoadPackage {
                     started = true;
                     deliver(engine, request, AivsProtocol.streamStart(dialog), false, "");
                 } else if (!partHasText) {
-                    deliver(engine, request, AivsProtocol.streamDelta(dialog, "\n\n"), false, "");
+                    emit("\n\n");
                 }
                 partHasText = true;
-                deliver(engine, request, AivsProtocol.streamDelta(dialog, text), false, "");
+                emit(text);
             }
 
             void finish(String text, List<String> images, boolean speak) {
                 if (!started) {
-                    deliver(engine, request, images.isEmpty() ? AivsProtocol.textResponse(dialog, query, text)
-                            : AivsProtocol.richResponse(dialog, query, text, images), speak, text);
+                    String shown = display(text);
+                    deliver(engine, request, images.isEmpty() ? AivsProtocol.textResponse(dialog, query, shown)
+                            : AivsProtocol.richResponse(dialog, query, shown, images), speak, text);
                     return;
                 }
                 if (!partHasText) delta(text);
+                String tail = latex ? normalizer.finish() : "";
+                if (!tail.isEmpty()) deliver(engine, request, AivsProtocol.streamDelta(dialog, tail), false, "");
                 deliver(engine, request, AivsProtocol.streamEnd(dialog, query, images), speak, text);
+            }
+
+            private void emit(String text) {
+                String shown = latex ? normalizer.push(text) : text;
+                if (!shown.isEmpty()) deliver(engine, request, AivsProtocol.streamDelta(dialog, shown), false, "");
             }
         }
 
@@ -892,6 +904,11 @@ public final class HookEntry implements IXposedHookLoadPackage {
             } catch (Exception error) {
                 return false;
             }
+        }
+
+        /** Normalizes TeX delimiters only while the native Markdown renderer is active. */
+        private String display(String text) {
+            return features.contains(Feature.MARKDOWN) ? LatexText.normalize(text) : text;
         }
 
         private void deliver(Object engine, long request, JSONArray instructions, boolean speak, String answer) {
